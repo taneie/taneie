@@ -7,7 +7,6 @@ import {
   AuthService,
   CatalogService,
   CommunicationService,
-  ContactService,
   JobService,
   ProfileService,
   PushSubscriptionService,
@@ -21,7 +20,6 @@ import { registerAliveCheckRoutes } from "./routes/alive-checks.routes.js";
 import { registerApplicationRoutes } from "./routes/applications.routes.js";
 import { registerAuthRoutes } from "./routes/auth.routes.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.routes.js";
-import { registerContactRoutes } from "./routes/contact.routes.js";
 import { registerHealthRoutes } from "./routes/health.routes.js";
 import { registerJobRoutes } from "./routes/jobs.routes.js";
 import { registerMeetingRoutes } from "./routes/meetings.routes.js";
@@ -36,7 +34,6 @@ const jobService = new JobService(prisma);
 const profileService = new ProfileService(prisma);
 const applicationService = new ApplicationService(prisma);
 const communicationService = new CommunicationService(prisma);
-const contactService = new ContactService(prisma);
 const resumeService = new ResumeService(prisma);
 const pushSubscriptionService = new PushSubscriptionService(prisma);
 
@@ -73,7 +70,7 @@ export function createApp() {
   registerApplicationRoutes(app, applicationService);
   registerMeetingRoutes(app, communicationService);
   registerMessageRoutes(app, communicationService);
-  registerContactRoutes(app, contactService);
+  // 問い合わせ機能は一時封鎖中。復活時は ContactService と registerContactRoutes を戻す。
   registerAliveCheckRoutes(app, communicationService);
 
   const staticDir =

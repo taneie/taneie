@@ -45,12 +45,13 @@ export const navItems: NavItem[] = [
     label: "匿名スキルシート",
     roles: ["freelancer"],
   },
-  {
-    view: "contact",
-    icon: "send",
-    label: "問い合わせ",
-    roles: ["freelancer", "sales"],
-  },
+  // 問い合わせ機能は一時封鎖中。復活時はこの nav item を戻す。
+  // {
+  //   view: "contact",
+  //   icon: "send",
+  //   label: "問い合わせ",
+  //   roles: ["freelancer", "sales"],
+  // },
 ];
 
 export const demoAccounts: Account[] = [

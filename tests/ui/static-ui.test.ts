@@ -448,20 +448,21 @@ describe("UIアクセシビリティ・ローディング体験", () => {
   });
 
   /**
-   * @testData AppHeaderのmeeting/contact nav、未読チャット数、status=newの問い合わせ。
-   * @expected 面談・問い合わせナビには件数バッジが表示され、問い合わせは未回答分を数える。
+   * @testData AppHeaderのmeeting nav、未読チャット数、問い合わせnavの一時封鎖。
+   * @expected 面談ナビには件数バッジが表示され、問い合わせnavは一時封鎖中のため表示しない。
    */
-  it("app header shows numeric badges for unread chats and unanswered inquiries", () => {
+  it("app header shows numeric badges for unread chats while contact nav is disabled", () => {
     const appHeader = read("Frontend/components/organisms/AppHeader.vue");
+    const constants = read("Frontend/composables/frichy/constants.ts");
 
     assert.match(appHeader, /const navBadgeCounts = computed/);
     assert.match(appHeader, /meeting:\s*currentUnreadChatCount\.value/);
-    assert.match(appHeader, /contact:\s*state\.value\.contactInquiries\.filter/);
-    assert.match(appHeader, /inquiry\.status === "new"/);
     assert.match(appHeader, /function navBadgeCount\(view: ViewKey\)/);
     assert.match(appHeader, /v-if="navBadgeCount\(item\.view\)"/);
     assert.match(appHeader, /formatBadgeCount/);
     assert.match(appHeader, /\$style\.navBadge/);
+    assert.match(constants, /問い合わせ機能は一時封鎖中/);
+    assert.doesNotMatch(constants, /^\s*\{\s*\n\s*view: "contact"/m);
     assert.doesNotMatch(appHeader, /currentRole === 'freelancer'/);
   });
 
@@ -511,13 +512,14 @@ describe("UIアクセシビリティ・ローディング体験", () => {
   });
 
   /**
-   * @testData ContactPageの回答済み問い合わせ、追加メッセージ入力、クローズ操作、runtime/API route。
-   * @expected 回答後の問い合わせに追加メッセージ送信とクローズ操作が表示され、API連携関数も存在する。
+   * @testData ContactPageの回答済み問い合わせ、追加メッセージ入力、クローズ操作、runtime/API route、API登録箇所。
+   * @expected 問い合わせ実装のソースは残し、API route登録だけ一時封鎖する。
    */
-  it("contact inquiries can be followed up and closed from the UI", () => {
+  it("contact inquiry source remains while route registration is disabled", () => {
     const contactPage = read("Frontend/components/pages/ContactPage.vue");
     const runtime = read("Frontend/composables/frichy/useFrichyRuntime.ts");
     const routes = read("backend/src/interfaces/http/routes/contact.routes.ts");
+    const app = read("backend/src/interfaces/http/app.ts");
 
     assert.match(contactPage, /sendAdditionalMessage\(inquiry\.id\)/);
     assert.match(contactPage, /closeInquiry\(inquiry\.id\)/);
@@ -532,5 +534,7 @@ describe("UIアクセシビリティ・ローディング体験", () => {
     assert.match(runtime, /\/contact-inquiries\/\$\{id\}\/close/);
     assert.match(routes, /"\/api\/contact-inquiries\/:id\/messages"/);
     assert.match(routes, /"\/api\/contact-inquiries\/:id\/close"/);
+    assert.match(app, /問い合わせ機能は一時封鎖中/);
+    assert.doesNotMatch(app, /registerContactRoutes\(app, contactService\)/);
   });
 });
