@@ -26,3 +26,4 @@ gha-creds-*.json
 AGENTS.md
 SKILLS.md
 .DS_Store
+docs/**Frichy システムレビュー**.md
