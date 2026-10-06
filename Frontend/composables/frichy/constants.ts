@@ -39,12 +39,13 @@ export const navItems: NavItem[] = [
     label: "面談・チャット",
     roles: ["freelancer", "sales"],
   },
-  {
-    view: "sheet",
-    icon: "shield",
-    label: "匿名スキルシート",
-    roles: ["freelancer"],
-  },
+  // 匿名スキルシート機能は一時封鎖中。復活時はこの nav item を戻す。
+  // {
+  //   view: "sheet",
+  //   icon: "shield",
+  //   label: "匿名スキルシート",
+  //   roles: ["freelancer"],
+  // },
   // 問い合わせ機能は一時封鎖中。復活時はこの nav item を戻す。
   // {
   //   view: "contact",

@@ -421,12 +421,13 @@ describe("UIアクセシビリティ・ローディング体験", () => {
   });
 
   /**
-   * @testData PDF出力ブロックのタイトル、ファイル名、作成日、旧匿名提案資料文言。
-   * @expected 提出用の職務経歴書として出力され、Frichy表記・補足/備考・旧ファイル名はPDF出力ブロックに含まれない。
+   * @testData PDF出力ブロックのタイトル、ファイル名、作成日、旧匿名提案資料文言、匿名スキルシートnavの一時封鎖。
+   * @expected 実装ソースは残しつつnavは封鎖され、PDF出力ブロックにFrichy表記・補足/備考・旧ファイル名は含まれない。
    */
-  it("anonymous sheet PDF output is formatted as a resume document", () => {
+  it("anonymous sheet source remains while navigation is disabled", () => {
     const runtime = read("Frontend/composables/frichy/useFrichyRuntime.ts");
     const sheetPage = read("Frontend/components/pages/SheetPage.vue");
+    const constants = read("Frontend/composables/frichy/constants.ts");
     const start = runtime.indexOf("function downloadSheetPdf");
     const end = runtime.indexOf("function drawPdfRow");
     const pdfBlock = runtime.slice(start, end);
@@ -445,6 +446,8 @@ describe("UIアクセシビリティ・ローディング体験", () => {
     assert.doesNotMatch(pdfBlock, /Public ID/);
     assert.doesNotMatch(pdfBlock, /補足|備考/);
     assert.doesNotMatch(pdfBlock, /anonymous-skill-sheet/);
+    assert.match(constants, /匿名スキルシート機能は一時封鎖中/);
+    assert.doesNotMatch(constants, /^\s*\{\s*\n\s*view: "sheet"/m);
   });
 
   /**
