@@ -444,6 +444,14 @@
               {{ validationErrors.resume }}
             </p>
           </div>
+          <label :class="[$style.checkLine, $style.full]">
+            <input
+              v-model="terms.jobMatchEmailOptIn"
+              type="checkbox"
+              @change="markProfileFieldDirty('availability')"
+            />
+            <span>案件マッチ通知を受け取る</span>
+          </label>
           <div
             :class="[
               $style.card,
@@ -669,6 +677,7 @@ const terms = reactive<ProfileTermsInput>({
   workRate: "",
   remote: "",
   availability: "",
+  jobMatchEmailOptIn: true,
   resume: null,
 });
 const meetingCandidates = ref<string[]>([""]);
@@ -851,6 +860,7 @@ function hydrateForms() {
     workRate: p.workRate,
     remote: p.remote,
     availability: p.availability,
+    jobMatchEmailOptIn: p.jobMatchEmailOptIn,
     resume: null,
   });
   pendingDeletedResume.value = null;

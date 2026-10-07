@@ -294,6 +294,7 @@
           </div>
 
           <form
+            v-if="!registrationVerificationPending"
             :class="[$style.formGrid, $style.registerGrid]"
             novalidate
             @submit.prevent="submitRegister"
@@ -346,6 +347,34 @@
             <BaseButton :class="$style.sendButton" type="submit" icon="user">会員登録して始める</BaseButton>
           </form>
 
+          <form
+            v-else
+            :class="[$style.formGrid, $style.registerGrid]"
+            novalidate
+            @submit.prevent="submitRegistrationVerification"
+          >
+            <p :class="$style.resetHint">
+              入力したメールアドレスに認証リンクを送信しました。
+            </p>
+            <p v-if="devRegistrationVerificationToken" :class="$style.resetHint">
+              開発環境用の認証コードを自動入力しました。
+            </p>
+            <FormInput
+              v-model="registrationVerificationForm.token"
+              label="認証コード"
+              name="emailVerificationToken"
+              autocomplete="one-time-code"
+              required
+              :error="registrationVerificationErrors.token"
+            />
+            <BaseButton :class="$style.sendButton" type="submit" icon="user">
+              認証して登録を完了
+            </BaseButton>
+            <button type="button" :class="$style.textButton" @click="resetRegistrationVerification">
+              メールアドレス入力に戻る
+            </button>
+          </form>
+
         </aside>
       </div>
     </main>
@@ -371,6 +400,7 @@ const {
   requestPasswordReset,
   confirmPasswordReset,
   register,
+  confirmEmailVerification,
   markDirty,
   confirmDiscardChanges,
   requestBrowserNotificationPermission,
@@ -384,6 +414,8 @@ const showPrivacyPolicy = ref(false);
 const privacyAccepted = ref(false);
 const passwordResetMode = ref<"login" | "request" | "confirm">("login");
 const devPasswordResetToken = ref("");
+const registrationVerificationPending = ref(false);
+const devRegistrationVerificationToken = ref("");
 const landingHeaderRef = ref<HTMLElement | null>(null);
 const runtimeConfig = useRuntimeConfig();
 const showDemoLogin = computed(
@@ -391,6 +423,7 @@ const showDemoLogin = computed(
 );
 const registerErrors = reactive<Record<string, string>>({});
 const passwordResetErrors = reactive<Record<string, string>>({});
+const registrationVerificationErrors = reactive<Record<string, string>>({});
 let landingHeaderObserver: ResizeObserver | undefined;
 
 const loginForm = reactive({
@@ -413,6 +446,10 @@ const passwordResetConfirmForm = reactive({
   token: "",
   password: "",
   passwordConfirm: ""
+});
+
+const registrationVerificationForm = reactive({
+  token: "",
 });
 
 const authPopoverTitle = computed(() => {
@@ -527,17 +564,51 @@ function startDemoLogin(role: "freelancer" | "sales") {
   loginWithDemo(role);
 }
 
-function submitRegister() {
+async function submitRegister() {
   if (!validateRegisterForm()) {
     return;
   }
   void requestBrowserNotificationPermission();
 
-  register({
+  const result = await register({
     email: registerForm.email,
     role: registerForm.role,
     password: registerForm.password,
     passwordConfirm: registerForm.passwordConfirm
+  });
+  if (!result) return;
+  registrationVerificationPending.value = true;
+  devRegistrationVerificationToken.value = result.verificationToken || "";
+  registrationVerificationForm.token = result.verificationToken || "";
+}
+
+async function submitRegistrationVerification() {
+  Object.keys(registrationVerificationErrors).forEach((key) => {
+    delete registrationVerificationErrors[key];
+  });
+  if (!registrationVerificationForm.token.trim()) {
+    registrationVerificationErrors.token = "認証コードを入力してください。";
+    return;
+  }
+
+  const succeeded = await confirmEmailVerification(
+    registrationVerificationForm.token,
+  );
+  if (!succeeded) return;
+
+  registrationVerificationPending.value = false;
+  devRegistrationVerificationToken.value = "";
+  registrationVerificationForm.token = "";
+  registerForm.password = "";
+  registerForm.passwordConfirm = "";
+}
+
+function resetRegistrationVerification() {
+  registrationVerificationPending.value = false;
+  devRegistrationVerificationToken.value = "";
+  registrationVerificationForm.token = "";
+  Object.keys(registrationVerificationErrors).forEach((key) => {
+    delete registrationVerificationErrors[key];
   });
 }
 

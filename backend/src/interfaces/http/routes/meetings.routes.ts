@@ -4,7 +4,6 @@ import { getKeyByValue, labelToMeetingStatus } from "../../../domain/types.js";
 import {
   asyncHandler,
   requireAuth,
-  requireRole,
   validateBody,
   type AuthedRequest,
 } from "../middleware.js";
@@ -52,6 +51,7 @@ export function registerMeetingRoutes(
         jobId: meeting.application?.sourceJobId,
         candidateAt: meeting.candidateAt.toISOString(),
         status: getKeyByValue(labelToMeetingStatus, meeting.status),
+        emailMessage: meeting.emailMessage,
       });
     }),
   );
@@ -59,11 +59,11 @@ export function registerMeetingRoutes(
   app.patch(
     "/api/meeting-requests/:id/status",
     requireAuth,
-    requireRole("sales"),
     validateBody(updateMeetingStatusSchema),
-    asyncHandler(async (req, res) => {
+    asyncHandler<AuthedRequest>(async (req, res) => {
       res.json(
         await communicationService.updateMeeting(
+          req.auth!,
           routeParam(req.params.id),
           req.body.status,
         ),

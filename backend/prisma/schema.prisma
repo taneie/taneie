@@ -110,6 +110,8 @@ model User {
   answeredContactInquiries ContactInquiry[]           @relation("ContactInquiryAnsweredBy")
   passwordResetTokens      PasswordResetToken[]
   uploadedFiles            UploadedFile[]
+  unreadChatEmailLogs      UnreadChatEmailLog[]
+  emailDeliveryFailure     EmailDeliveryFailure?
 
   @@map("users")
 }
@@ -128,6 +130,24 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+model PendingRegistration {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email         String    @db.VarChar(1000)
+  emailHash     String    @unique @map("email_hash") @db.VarChar(128)
+  passwordHash  String    @map("password_hash") @db.VarChar(255)
+  policyVersion String    @map("policy_version") @db.VarChar(50)
+  ipAddress     String?   @map("ip_address") @db.VarChar(1000)
+  userAgent     String?   @map("user_agent") @db.VarChar(1000)
+  tokenHash     String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt        DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("pending_registrations")
+}
+
 model FreelancerProfile {
   id                        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId                    String              @unique @map("user_id") @db.Uuid
@@ -140,9 +160,11 @@ model FreelancerProfile {
   remoteType                RemoteType?         @map("remote_type")
   availabilityStatus        AvailabilityStatus? @map("availability_status")
   availabilityNote          String?             @map("availability_note") @db.VarChar(255)
+  jobMatchEmailOptIn        Boolean             @default(true) @map("job_match_email_opt_in")
   pledgedAt                 DateTime?           @map("pledged_at") @db.Timestamptz(6)
   initialMeetingCompleted   Boolean             @default(false) @map("initial_meeting_completed")
   initialMeetingCompletedAt DateTime?           @map("initial_meeting_completed_at") @db.Timestamptz(6)
+  jobAccessNotifiedAt       DateTime?           @map("job_access_notified_at") @db.Timestamptz(6)
   lastUpdatedOn             DateTime?           @map("last_updated_on") @db.Date
   createdAt                 DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
@@ -433,6 +455,36 @@ model AliveCheckTarget {
   @@index([batchId])
   @@index([freelancerProfileId])
   @@map("alive_check_targets")
+}
+
+model UnreadChatEmailLog {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  notificationDate DateTime @map("notification_date") @db.Date
+  status           String   @db.VarChar(50)
+  unreadCount      Int      @default(0) @map("unread_count")
+  errorMessage     String?  @map("error_message")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationDate])
+  @@index([notificationDate])
+  @@map("unread_chat_email_logs")
+}
+
+model EmailDeliveryFailure {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  event        String   @db.VarChar(100)
+  email        String   @db.VarChar(1000)
+  errorMessage String?  @map("error_message")
+  failedAt     DateTime @default(now()) @map("failed_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([failedAt])
+  @@map("email_delivery_failures")
 }
 
 model PrivacyPolicyConsent {

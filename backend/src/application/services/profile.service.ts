@@ -1,15 +1,20 @@
 import type { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { encryptText } from "../../infrastructure/crypto.js";
+import { decryptText, encryptText } from "../../infrastructure/crypto.js";
 import { mapFreelancer } from "../mappers.js";
+import { EmailNotificationService } from "./email-notification.service.js";
 import {
   freelancerInclude,
   type ProfileInput,
+  isJobAccessComplete,
   upsertSkills,
 } from "./shared.js";
 
 export class ProfileService {
-  constructor(private readonly db: PrismaClient) {}
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly emailNotifications = new EmailNotificationService(db),
+  ) {}
 
   async listFreelancers() {
     const profiles = await this.db.freelancerProfile.findMany({
@@ -28,6 +33,13 @@ export class ProfileService {
   }
 
   async updateCurrent(userId: string, input: ProfileInput) {
+    const beforeProfile = await this.db.freelancerProfile.findUnique({
+      where: { userId },
+      include: {
+        ...freelancerInclude,
+        meetingRequests: true,
+      },
+    });
     const hasStartDate = Object.prototype.hasOwnProperty.call(
       input,
       "startDate",
@@ -47,6 +59,7 @@ export class ProfileService {
         remoteType: input.remoteType,
         availabilityStatus: input.availabilityStatus,
         availabilityNote: input.availabilityNote,
+        jobMatchEmailOptIn: input.jobMatchEmailOptIn,
         pledgedAt: input.pledgeAccepted ? new Date() : undefined,
         lastUpdatedOn: new Date(),
       },
@@ -61,6 +74,7 @@ export class ProfileService {
         remoteType: input.remoteType,
         availabilityStatus: input.availabilityStatus,
         availabilityNote: input.availabilityNote,
+        jobMatchEmailOptIn: input.jobMatchEmailOptIn ?? true,
         pledgedAt: input.pledgeAccepted ? new Date() : undefined,
         lastUpdatedOn: new Date(),
       },
@@ -102,9 +116,26 @@ export class ProfileService {
 
     const updated = await this.db.freelancerProfile.findUniqueOrThrow({
       where: { id: profile.id },
-      include: freelancerInclude,
+      include: {
+        ...freelancerInclude,
+        meetingRequests: true,
+      },
     });
-    return mapFreelancer(updated);
+    let emailMessage: string | undefined;
+    if (
+      !updated.jobAccessNotifiedAt &&
+      !isJobAccessComplete(beforeProfile) &&
+      isJobAccessComplete(updated)
+    ) {
+      await this.db.freelancerProfile.update({
+        where: { id: updated.id },
+        data: { jobAccessNotifiedAt: new Date() },
+      });
+      emailMessage = await this.emailNotifications.notifySalesProfileReady({
+        freelancerName: decryptText(updated.user.name) || "求職者",
+      });
+    }
+    return { ...mapFreelancer(updated), emailMessage };
   }
 
   async updateInitialMeetingCompleted(

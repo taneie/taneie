@@ -102,6 +102,7 @@ function createProfileService(initialMeetingCompleted = false) {
     pledgedAt: null,
     initialMeetingCompleted,
     initialMeetingCompletedAt: initialMeetingCompleted ? new Date() : null,
+    jobAccessNotifiedAt: null,
     lastUpdatedOn: null,
     createdAt: new Date("2026-08-01T00:00:00.000Z"),
     updatedAt: new Date("2026-08-01T00:00:00.000Z"),
@@ -121,9 +122,11 @@ function createProfileService(initialMeetingCompleted = false) {
     },
     skills: [],
     resumes: [],
+    meetingRequests: [],
   };
   const db = {
     freelancerProfile: {
+      findUnique: async () => profileRecord,
       upsert: async (args: any) => {
         upsertArgs = args;
         return profileRecord;

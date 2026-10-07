@@ -595,7 +595,7 @@ Cloud Runへ反映せず、imageだけをArtifact Registryへ置く場合はGitH
 
 | 変更対象 | 反映方法 |
 | -------- | -------- |
-| `DATABASE_URL` / `JWT_SECRET` / `DATA_ENCRYPTION_KEY` / `CORS_ORIGIN` / `SMTP_PASSWORD` / `EXTERNAL_PROJECTS_API_KEY` / `EXTERNAL_PROJECTS_IMPORT_SECRET` / `JOB_CLEANUP_SECRET` | GCP Secret Managerの新versionを追加し、`Deploy Cloud Run` を再実行する |
+| `DATABASE_URL` / `JWT_SECRET` / `DATA_ENCRYPTION_KEY` / `CORS_ORIGIN` / `SMTP_PASSWORD` / `EXTERNAL_PROJECTS_API_KEY` / `EXTERNAL_PROJECTS_IMPORT_SECRET` / `JOB_CLEANUP_SECRET` / `UNREAD_CHAT_EMAIL_SECRET` | GCP Secret Managerの新versionを追加し、`Deploy Cloud Run` を再実行する |
 | `NUXT_PUBLIC_API_BASE` / `NUXT_PUBLIC_SHOW_DEMO_LOGIN` / `GCS_BUCKET_NAME` / `APP_PUBLIC_URL` / `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `EMAIL_FROM` / `EMAIL_REPLY_TO` / `EXTERNAL_PROJECTS_API_URL` | GitHub Actions Variablesを更新し、`Deploy Cloud Run` を再実行する |
 | Vercel開発環境の値 | Vercel Project SettingsのEnvironment Variablesを更新し、Vercelで再デプロイする |
 
@@ -603,8 +603,9 @@ Cloud Runへ反映せず、imageだけをArtifact Registryへ置く場合はGitH
 `SMTP_PASSWORD` をCloud Runへ渡す場合は、GitHub Actions Variable `SECRET_SMTP_PASSWORD` にGCP Secret Manager上のsecret名を設定する。
 外部案件APIキーは既定で Secret Manager の `frichy-prod-external-projects-api-key`、取り込み用共有secretは `frichy-prod-external-projects-import-secret` をCloud Runへ渡す。
 期限切れ案件削除用secretは既定で Secret Manager の `frichy-prod-job-cleanup-secret` をCloud Runへ渡す。
-`Deploy Cloud Run` workflowはCloud SchedulerのHTTPヘッダー更新時に `frichy-prod-job-cleanup-secret` を読むため、deploy service account `frichy-github-deployer@frichy.iam.gserviceaccount.com` に同secretの `roles/secretmanager.secretAccessor` を付与しておく。
-同workflowは `frichy-job-cleanup-expired` を作成/更新するため、deploy service accountにproject `frichy` の `roles/cloudscheduler.admin` も付与しておく。
+未読チャット日次メール用secretは既定で Secret Manager の `frichy-prod-unread-chat-email-secret` をCloud Runへ渡す。
+`Deploy Cloud Run` workflowはCloud SchedulerのHTTPヘッダー更新時に `frichy-prod-job-cleanup-secret` と `frichy-prod-unread-chat-email-secret` を読むため、deploy service account `frichy-github-deployer@frichy.iam.gserviceaccount.com` に両secretの `roles/secretmanager.secretAccessor` を付与しておく。
+同workflowは `frichy-job-cleanup-expired` と `frichy-unread-chat-email-digest` を作成/更新するため、deploy service accountにproject `frichy` の `roles/cloudscheduler.admin` も付与しておく。
 
 ### 12.7 外部案件API取り込み
 
@@ -685,7 +686,33 @@ gcloud scheduler jobs run frichy-job-cleanup-expired \
   --location asia-northeast1
 ```
 
-### 12.9 rollback手順
+### 12.9 未読チャットメールの日次送信
+
+`POST /api/messages/unread-email-digest` は、未読チャットがあるユーザーに日次メールを送る。
+`unread_chat_email_logs` でユーザーごとの送信日を記録し、同じ日には再送しない。送信失敗時も `failed` として記録し、再送は行わずCloud Runログへ出力する。
+
+Cloud Scheduler job `frichy-unread-chat-email-digest` は、GitHub Actions `Deploy Cloud Run` のデプロイ後に作成または更新され、JST 13:00 に毎日実行される。
+
+手動実行する場合:
+
+```bash
+UNREAD_CHAT_EMAIL_SECRET="$(gcloud secrets versions access latest \
+  --project frichy \
+  --secret frichy-prod-unread-chat-email-secret)"
+
+curl -s -X POST 'https://frichy-322534405950.asia-northeast1.run.app/api/messages/unread-email-digest' \
+  -H "X-Unread-Chat-Email-Secret=${UNREAD_CHAT_EMAIL_SECRET}"
+```
+
+Schedulerを手動実行する場合:
+
+```bash
+gcloud scheduler jobs run frichy-unread-chat-email-digest \
+  --project frichy \
+  --location asia-northeast1
+```
+
+### 12.10 rollback手順
 
 本番デプロイ後に重大な問題が出た場合は、Cloud Runの直前の正常revisionへtrafficを戻す。
 

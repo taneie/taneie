@@ -15,6 +15,7 @@ export type ProfileApiPayload = {
   remoteType?: string;
   availabilityStatus?: string;
   availabilityNote?: string;
+  jobMatchEmailOptIn?: boolean;
   pledgeAccepted?: boolean;
   skills: string[];
   skillExperiences: Array<{
@@ -60,6 +61,7 @@ export function freelancerToProfile(
     workRate: freelancer.workRate || "",
     remote: freelancer.remote,
     availability: freelancer.availability || "",
+    jobMatchEmailOptIn: freelancer.jobMatchEmailOptIn ?? true,
     resumeId: freelancer.resumeId || "",
     resumeName: freelancer.resumeName || "",
     pledgeAccepted: Boolean(freelancer.pledgedAt),
@@ -84,6 +86,7 @@ export function profileToApi(profile: Profile): ProfileApiPayload {
     remoteType: nonEmpty(profile.remote),
     availabilityStatus: nonEmpty(profile.availability),
     availabilityNote: nonEmpty(profile.availability),
+    jobMatchEmailOptIn: profile.jobMatchEmailOptIn,
     pledgeAccepted:
       profile.pledgeAccepted || Boolean(profile.pledgedAt) || undefined,
     skills,

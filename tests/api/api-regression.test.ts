@@ -60,6 +60,33 @@ function monthsAndDaysAgo(months: number, days: number) {
   return result;
 }
 
+async function registerFreelancer(email: string) {
+  const registration = await server.request<{
+    verificationToken?: string;
+  }>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({
+      email,
+      password: "password123",
+      privacyPolicyAccepted: true,
+    }),
+  });
+  assert.equal(registration.status, 202);
+  assert.ok(registration.data.verificationToken);
+
+  const verified = await server.request<{
+    token: string;
+    user: { id: string; role: string; freelancerId?: string };
+  }>("/auth/email-verification/confirm", {
+    method: "POST",
+    body: JSON.stringify({ token: registration.data.verificationToken }),
+  });
+  assert.equal(verified.status, 201);
+  assert.ok(verified.data.token);
+  assert.ok(verified.data.user);
+  return verified;
+}
+
 async function cleanup() {
   for (const id of created.messageIds) {
     await prisma.message.deleteMany({ where: { id } }).catch(() => {});
@@ -185,17 +212,7 @@ describe("API疎通・認証フロー", () => {
    */
   it("register creates a new freelancer and rejects duplicate emails", async () => {
     const email = `api-regression-${Date.now()}@example.com`;
-    const createdUser = await server.request<{
-      token: string;
-      user: { id: string; role: string; freelancerId?: string };
-    }>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({
-        email,
-        password: "password123",
-        privacyPolicyAccepted: true,
-      }),
-    });
+    const createdUser = await registerFreelancer(email);
     created.userIds.add(createdUser.data.user.id);
 
     assert.equal(createdUser.status, 201);
@@ -840,16 +857,7 @@ describe("APIレジュメ確認フロー", () => {
   it("resume preview issues a temporary Frichy viewer URL for docx files", async () => {
     const sales = await login(server, "sales@frichy.jp", "sales123");
     const email = `api-resume-preview-${Date.now()}@example.com`;
-    const createdUser = await server.request<{
-      user: { id: string; freelancerId?: string };
-    }>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({
-        email,
-        password: "password123",
-        privacyPolicyAccepted: true,
-      }),
-    });
+    const createdUser = await registerFreelancer(email);
     created.userIds.add(createdUser.data.user.id);
     assert.ok(createdUser.data.user.freelancerId);
 
@@ -904,7 +912,7 @@ describe("APIレジュメ確認フロー", () => {
 describe("API面談・メッセージ・問い合わせフロー", () => {
   /**
    * @testData timezoneなし日時、営業のprofile未指定request、求職者のtimezone付き面談候補、同一候補の再POST、求職者/営業のstatus更新request。
-   * @expected 不正日時と営業profile未指定は400、求職者は候補作成可、同一候補は既存IDを返し、求職者status更新は403、営業status更新は成功する。
+   * @expected 不正日時と営業profile未指定は400、求職者は候補作成可、同一候補は既存IDを返し、求職者/営業どちらのstatus更新も成功する。
    */
   it("meeting requests validate date/role and support sales status updates", async () => {
     const freelancer = await login(
@@ -966,18 +974,19 @@ describe("API面談・メッセージ・問い合わせフロー", () => {
       },
       freelancer.token,
     );
-    expectErrorCode(updateAsFreelancer, 403, "FORBIDDEN");
+    assert.equal(updateAsFreelancer.status, 200);
+    assert.equal((updateAsFreelancer.data as { status: string }).status, "confirmed");
 
     const updated = await server.request<{ status: string }>(
       `/meeting-requests/${meeting.data.id}/status`,
       {
         method: "PATCH",
-        body: JSON.stringify({ status: "確定" }),
+        body: JSON.stringify({ status: "再調整" }),
       },
       sales.token,
     );
     assert.equal(updated.status, 200);
-    assert.equal(updated.data.status, "confirmed");
+    assert.equal(updated.data.status, "reschedule");
   });
 
   /**

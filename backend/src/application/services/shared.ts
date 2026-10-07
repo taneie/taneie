@@ -13,6 +13,13 @@ export const freelancerInclude = {
   resumes: { orderBy: { uploadedAt: "desc" as const } },
 } satisfies Prisma.FreelancerProfileInclude;
 
+export const jobAccessProfileInclude = {
+  user: true,
+  skills: true,
+  resumes: { where: { isLatest: true } },
+  meetingRequests: true,
+} satisfies Prisma.FreelancerProfileInclude;
+
 export const applicationInclude = {
   job: { include: jobInclude },
   jobSnapshot: true,
@@ -57,6 +64,7 @@ export interface ProfileInput {
   remoteType?: "full_remote" | "hybrid" | "onsite";
   availabilityStatus?: "ready" | "scheduled" | "paused";
   availabilityNote?: string;
+  jobMatchEmailOptIn?: boolean;
   pledgeAccepted?: boolean;
   initialMeetingCompleted?: boolean;
   skills?: string[];
@@ -182,15 +190,38 @@ export async function assertFreelancerCanViewJobs(
 ) {
   const profile = await db.freelancerProfile.findUnique({
     where: { userId },
-    include: {
-      skills: true,
-      resumes: { where: { isLatest: true } },
-      meetingRequests: true,
-      user: true,
-    },
+    include: jobAccessProfileInclude,
   });
 
-  const complete = Boolean(
+  if (!isJobAccessComplete(profile)) {
+    throw new AppError(
+      403,
+      "案件閲覧にはプロフィール詳細の入力、レジュメ登録、面談候補登録、誓約同意が必要です。",
+      "PROFILE_REQUIREMENTS_INCOMPLETE",
+    );
+  }
+}
+
+export function isJobAccessComplete(
+  profile:
+    | {
+        user: { name: string; email: string; phone: string | null };
+        roleTitle: string | null;
+        yearsExperience: unknown;
+        desiredRate: number | null;
+        startDate: Date | null;
+        workRate: string | null;
+        remoteType: unknown;
+        availabilityStatus: unknown;
+        skills: unknown[];
+        resumes: unknown[];
+        meetingRequests: unknown[];
+        pledgedAt: Date | null;
+      }
+    | null
+    | undefined,
+) {
+  return Boolean(
     profile &&
       decryptText(profile.user.name) &&
       decryptText(profile.user.email) &&
@@ -207,12 +238,4 @@ export async function assertFreelancerCanViewJobs(
       profile.meetingRequests.length &&
       profile.pledgedAt,
   );
-
-  if (!complete) {
-    throw new AppError(
-      403,
-      "案件閲覧にはプロフィール詳細の入力、レジュメ登録、面談候補登録、誓約同意が必要です。",
-      "PROFILE_REQUIREMENTS_INCOMPLETE",
-    );
-  }
 }

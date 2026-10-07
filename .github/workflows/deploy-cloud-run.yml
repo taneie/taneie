@@ -45,10 +45,15 @@ env:
   SECRET_EXTERNAL_PROJECTS_API_KEY: ${{ vars.SECRET_EXTERNAL_PROJECTS_API_KEY || 'frichy-prod-external-projects-api-key' }}
   SECRET_EXTERNAL_PROJECTS_IMPORT_SECRET: ${{ vars.SECRET_EXTERNAL_PROJECTS_IMPORT_SECRET || 'frichy-prod-external-projects-import-secret' }}
   SECRET_JOB_CLEANUP_SECRET: ${{ vars.SECRET_JOB_CLEANUP_SECRET || 'frichy-prod-job-cleanup-secret' }}
+  SECRET_UNREAD_CHAT_EMAIL_SECRET: ${{ vars.SECRET_UNREAD_CHAT_EMAIL_SECRET || 'frichy-prod-unread-chat-email-secret' }}
   JOB_CLEANUP_SCHEDULER_JOB: ${{ vars.JOB_CLEANUP_SCHEDULER_JOB || 'frichy-job-cleanup-expired' }}
   JOB_CLEANUP_SCHEDULE: ${{ vars.JOB_CLEANUP_SCHEDULE || '0 21 * * *' }}
   JOB_CLEANUP_TIME_ZONE: ${{ vars.JOB_CLEANUP_TIME_ZONE || 'Asia/Tokyo' }}
   JOB_CLEANUP_API_URL: ${{ vars.JOB_CLEANUP_API_URL || 'https://frichy-322534405950.asia-northeast1.run.app/api/jobs/cleanup-expired' }}
+  UNREAD_CHAT_EMAIL_SCHEDULER_JOB: ${{ vars.UNREAD_CHAT_EMAIL_SCHEDULER_JOB || 'frichy-unread-chat-email-digest' }}
+  UNREAD_CHAT_EMAIL_SCHEDULE: ${{ vars.UNREAD_CHAT_EMAIL_SCHEDULE || '0 13 * * *' }}
+  UNREAD_CHAT_EMAIL_TIME_ZONE: ${{ vars.UNREAD_CHAT_EMAIL_TIME_ZONE || 'Asia/Tokyo' }}
+  UNREAD_CHAT_EMAIL_API_URL: ${{ vars.UNREAD_CHAT_EMAIL_API_URL || 'https://frichy-322534405950.asia-northeast1.run.app/api/messages/unread-email-digest' }}
 
 jobs:
   deploy:
@@ -176,6 +181,7 @@ jobs:
             "EXTERNAL_PROJECTS_API_KEY=${SECRET_EXTERNAL_PROJECTS_API_KEY}:latest"
             "EXTERNAL_PROJECTS_IMPORT_SECRET=${SECRET_EXTERNAL_PROJECTS_IMPORT_SECRET}:latest"
             "JOB_CLEANUP_SECRET=${SECRET_JOB_CLEANUP_SECRET}:latest"
+            "UNREAD_CHAT_EMAIL_SECRET=${SECRET_UNREAD_CHAT_EMAIL_SECRET}:latest"
           )
           if [ -n "${SECRET_SMTP_PASSWORD}" ]; then
             SECRETS+=("SMTP_PASSWORD=${SECRET_SMTP_PASSWORD}:latest")
@@ -221,5 +227,35 @@ jobs:
             gcloud scheduler jobs create http "${JOB_CLEANUP_SCHEDULER_JOB}" \
               "${SCHEDULER_ARGS[@]}" \
               --headers "X-Job-Cleanup-Secret=${CLEANUP_SECRET}" \
+              --format "value(name)"
+          fi
+
+      - name: Configure unread chat email scheduler
+        run: |
+          UNREAD_CHAT_EMAIL_SECRET_VALUE="$(gcloud secrets versions access latest \
+            --project "${GCP_PROJECT_ID}" \
+            --secret "${SECRET_UNREAD_CHAT_EMAIL_SECRET}")"
+          echo "::add-mask::${UNREAD_CHAT_EMAIL_SECRET_VALUE}"
+
+          SCHEDULER_ARGS=(
+            --project "${GCP_PROJECT_ID}"
+            --location "${GCP_REGION}"
+            --schedule "${UNREAD_CHAT_EMAIL_SCHEDULE}"
+            --time-zone "${UNREAD_CHAT_EMAIL_TIME_ZONE}"
+            --uri "${UNREAD_CHAT_EMAIL_API_URL}"
+            --http-method POST
+          )
+
+          if gcloud scheduler jobs describe "${UNREAD_CHAT_EMAIL_SCHEDULER_JOB}" \
+            --project "${GCP_PROJECT_ID}" \
+            --location "${GCP_REGION}" >/dev/null 2>&1; then
+            gcloud scheduler jobs update http "${UNREAD_CHAT_EMAIL_SCHEDULER_JOB}" \
+              "${SCHEDULER_ARGS[@]}" \
+              --update-headers "X-Unread-Chat-Email-Secret=${UNREAD_CHAT_EMAIL_SECRET_VALUE}" \
+              --format "value(name)"
+          else
+            gcloud scheduler jobs create http "${UNREAD_CHAT_EMAIL_SCHEDULER_JOB}" \
+              "${SCHEDULER_ARGS[@]}" \
+              --headers "X-Unread-Chat-Email-Secret=${UNREAD_CHAT_EMAIL_SECRET_VALUE}" \
               --format "value(name)"
           fi

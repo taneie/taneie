@@ -3,6 +3,7 @@
     <LoginPanel v-if="!state.auth" />
     <AppShell v-else />
     <UnsavedChangesModal />
+    <EmailSendConfirmModal />
     <JobAccessAlertDialog />
     <AppLoadingOverlay :visible="isLoading" />
 
@@ -24,10 +25,20 @@
 <script setup lang="ts">
 import { useFrichyRuntime } from "~/composables/frichy/useFrichyRuntime";
 import { onMounted } from "vue";
-const { state, isLoading, init } = useFrichyRuntime();
+const { state, isLoading, init, confirmEmailVerification } = useFrichyRuntime();
+const route = useRoute();
+const router = useRouter();
 
-onMounted(() => {
-  init();
+onMounted(async () => {
+  await init();
+  const token = Array.isArray(route.query.emailVerificationToken)
+    ? route.query.emailVerificationToken[0]
+    : route.query.emailVerificationToken;
+  if (!token) return;
+  const succeeded = await confirmEmailVerification(token);
+  if (succeeded) {
+    await router.replace({ query: { ...route.query, emailVerificationToken: undefined } });
+  }
 });
 </script>
 

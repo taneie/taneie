@@ -55,11 +55,8 @@
 
 ```json
 {
-  "name": "山田 太郎",
   "email": "freelancer@example.com",
   "password": "freelance123",
-  "phone": "090-0000-0000",
-  "roleTitle": "バックエンドエンジニア",
   "privacyPolicyAccepted": true
 }
 ```
@@ -68,22 +65,42 @@
 
 ```json
 {
-  "token": "<jwt>",
-  "user": {
-    "id": "uuid",
-    "email": "freelancer@example.com",
-    "role": "freelancer",
-    "name": "山田 太郎",
-    "freelancerId": "uuid"
-  }
+  "message": "メールアドレス認証の案内を送信しました。認証完了後に登録が完了します。",
+  "verificationToken": "<dev-only-token>",
+  "expiresAt": "2026-10-07T12:00:00.000Z",
+  "emailMessage": "送信完了しました（デモなので実際には未送信）"
 }
 ```
 
-### 3.2 ログイン
+### 3.2 メールアドレス認証
+
+`POST /api/auth/email-verification/confirm`
+
+認証完了時に求職者アカウントを作成し、ログイン用JWTを返す。
+
+```json
+{
+  "token": "<verification-token>"
+}
+```
+
+```json
+{
+  "message": "メールアドレス認証が完了しました。登録が完了しました。",
+  "token": "<jwt>",
+  "user": {
+    "role": "freelancer",
+    "freelancerId": "<profile-id>"
+  },
+  "emailMessage": "送信完了しました（デモなので実際には未送信）"
+}
+```
+
+### 3.3 ログイン
 
 `POST /api/auth/login`
 
-### 3.3 パスワード再設定申請
+### 3.4 パスワード再設定申請
 
 `POST /api/auth/password-reset/request`
 
@@ -95,7 +112,7 @@
 }
 ```
 
-### 3.4 パスワード再設定
+### 3.5 パスワード再設定
 
 `POST /api/auth/password-reset/confirm`
 
@@ -211,6 +228,7 @@
   "remoteType": "full_remote",
   "availabilityStatus": "scheduled",
   "availabilityNote": "2026年7月から空き予定",
+  "jobMatchEmailOptIn": true,
   "pledgeAccepted": true,
   "skills": ["Java", "TypeScript", "PostgreSQL", "AWS"]
 }
@@ -367,12 +385,12 @@ salesは `freelancerProfileId` クエリで対象者を指定できる。
 
 `POST /api/alive-checks`
 
-営業専用。以下のいずれかに該当する求職者を対象に `AliveCheckBatch` と `AliveCheckTarget` を作成し、生存確認メールを送信する。
+営業専用。以下の両方に該当する求職者を対象に `AliveCheckBatch` と `AliveCheckTarget` を作成し、稼働確認メールを送信する。
 
-- `availabilityStatus` が `ready` ではない
+- `availabilityStatus` が `ready`
 - `lastUpdatedOn` が14日以上前
 
-メール送信には `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `EMAIL_FROM` が必要。未設定の場合は `EMAIL_NOT_CONFIGURED` を返し、送信済み扱いにはしない。
+メール送信には `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `EMAIL_FROM` が必要。未設定または送信失敗の場合は対象者ごとに `failed` として記録し、再送は行わずCloud Runログへ出力する。
 
 レスポンスには `targetCount` に加えて `mailSentCount` と `mailFailedCount` を含める。
 

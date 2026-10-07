@@ -106,6 +106,7 @@ erDiagram
 | `remote_type`         | RemoteType         |  YES | リモート条件           |
 | `availability_status` | AvailabilityStatus |  YES | 稼働状況               |
 | `availability_note`   | varchar(255)       |  YES | 稼働状況補足           |
+| `job_match_email_opt_in` | boolean         |   NO | 案件マッチ通知受信希望 |
 | `pledged_at`          | timestamptz        |  YES | 誓約同意日時           |
 | `last_updated_on`     | date               |  YES | プロフィール最終更新日 |
 

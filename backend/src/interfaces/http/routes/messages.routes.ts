@@ -1,8 +1,10 @@
-import type { Express } from "express";
+import type { Express, NextFunction, Response } from "express";
 import type { CommunicationService } from "../../../application/services.js";
+import { config } from "../../../infrastructure/config.js";
 import {
   asyncHandler,
   requireAuth,
+  requireRole,
   validateBody,
   type AuthedRequest,
 } from "../middleware.js";
@@ -45,4 +47,33 @@ export function registerMessageRoutes(
       res.json(await communicationService.markMessagesRead(req.auth!, req.body));
     }),
   );
+
+  app.post(
+    "/api/messages/unread-email-digest",
+    requireSalesOrSecret,
+    asyncHandler(async (_req, res) => {
+      res.json(await communicationService.sendUnreadChatEmailDigest());
+    }),
+  );
+}
+
+function requireSalesOrSecret(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  const secret = config.unreadChatEmailSecret.trim();
+  const requestSecret = req.get("X-Unread-Chat-Email-Secret")?.trim();
+  if (secret && requestSecret === secret) {
+    next();
+    return;
+  }
+
+  requireAuth(req, res, (authError) => {
+    if (authError) {
+      next(authError);
+      return;
+    }
+    requireRole("sales")(req, res, next);
+  });
 }

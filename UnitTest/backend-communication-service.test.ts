@@ -9,9 +9,9 @@ import type {
 describe("コミュニケーションサービス", () => {
   /**
    * @testData 生存確認対象の求職者1名、fake EmailSender、AliveCheckTarget更新mock。
-   * @expected 生存確認batch/targetを作成し、対象者へメール送信後にtarget statusを`sent`へ更新する。
+   * @expected 生存確認batch/targetを作成し、デモ送信としてtarget statusを`sent`へ更新する。
    */
-  it("createAliveCheck sends availability confirmation email to targets", async () => {
+  it("createAliveCheck records availability confirmation demo email to targets", async () => {
     const sentMessages: EmailMessage[] = [];
     const updates: Array<{ where: { id: string }; data: Record<string, unknown> }> =
       [];
@@ -22,6 +22,8 @@ describe("コミュニケーションサービス", () => {
           {
             id: "profile-1",
             user: {
+              id: "user-1",
+              role: "freelancer",
               name: "山田 太郎",
               email: "freelancer@example.com",
             },
@@ -58,6 +60,13 @@ describe("コミュニケーションサービス", () => {
           return {};
         },
       },
+      user: {
+        findMany: async () => [],
+      },
+      emailDeliveryFailure: {
+        findUnique: async () => null,
+        upsert: async () => ({}),
+      },
     };
     const emailSender: EmailSender = {
       assertReady: () => {},
@@ -72,13 +81,15 @@ describe("コミュニケーションサービス", () => {
     assert.equal(createArgs.data.executedBy, "sales-1");
     assert.equal(createArgs.data.targetCount, 1);
     assert.equal(createArgs.data.targets.create[0].status, "pending");
-    assert.equal(sentMessages.length, 1);
-    assert.equal(sentMessages[0].to, "freelancer@example.com");
-    assert.match(sentMessages[0].subject, /稼働状況/);
+    assert.equal(sentMessages.length, 0);
     assert.equal(updates[0].where.id, "target-1");
     assert.equal(updates[0].data.status, "sent");
     assert.equal(result.mailSentCount, 1);
     assert.equal(result.mailFailedCount, 0);
+    assert.equal(
+      result.emailMessage,
+      "送信完了しました（デモなので実際には未送信）",
+    );
   });
 
   /**
@@ -101,6 +112,13 @@ describe("コミュニケーションサービス", () => {
       },
       aliveCheckTarget: {
         update: async () => ({}),
+      },
+      user: {
+        findMany: async () => [],
+      },
+      emailDeliveryFailure: {
+        findUnique: async () => null,
+        upsert: async () => ({}),
       },
     };
     const emailSender: EmailSender = {

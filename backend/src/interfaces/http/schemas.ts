@@ -144,6 +144,10 @@ export const registerSchema = z.object({
   privacyPolicyAccepted: z.literal(true),
 });
 
+export const emailVerificationConfirmSchema = z.object({
+  token: z.string().trim().min(32).max(255),
+});
+
 export const loginSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(1),
@@ -211,6 +215,7 @@ export const updateProfileSchema = z.object({
   remoteType: emptyStringAsUndefined(remoteType),
   availabilityStatus: emptyStringAsUndefined(availabilityStatus),
   availabilityNote: emptyStringAsUndefined(z.string().trim().max(255)),
+  jobMatchEmailOptIn: z.boolean().optional(),
   pledgeAccepted: z.boolean().optional(),
   skills: z.array(z.string().trim().min(1)).optional(),
   skillExperiences: z

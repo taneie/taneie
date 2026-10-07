@@ -77,6 +77,7 @@ export interface Profile {
   workRate: string;
   remote: string;
   availability: string;
+  jobMatchEmailOptIn: boolean;
   resumeId: string;
   resumeName: string;
   resumeType: string;
@@ -103,6 +104,7 @@ export interface Freelancer {
   workRate: string;
   remote: string;
   availability: string;
+  jobMatchEmailOptIn?: boolean;
   lastUpdated: string;
   resumeId?: string;
   resumeName: string;
@@ -261,6 +263,7 @@ export interface ProfileTermsInput {
   workRate: string;
   remote: string;
   availability: string;
+  jobMatchEmailOptIn: boolean;
   resume?: File | null;
   deleteExistingResume?: boolean;
   deleteExistingResumeId?: string;

@@ -9,6 +9,7 @@ import {
   type AuthedRequest,
 } from "../middleware.js";
 import {
+  emailVerificationConfirmSchema,
   loginSchema,
   passwordResetConfirmSchema,
   passwordResetRequestSchema,
@@ -26,7 +27,29 @@ export function registerAuthRoutes(app: Express, authService: AuthService) {
         ipAddress: req.ip,
         userAgent: req.headers["user-agent"]?.toString(),
       });
-      res.status(201).json(result);
+      res.status(202).json({
+        message:
+          "メールアドレス認証の案内を送信しました。認証完了後に登録が完了します。",
+        verificationToken:
+          process.env.NODE_ENV === "production"
+            ? undefined
+            : result.verificationToken,
+        expiresAt:
+          process.env.NODE_ENV === "production" ? undefined : result.expiresAt,
+        emailMessage: result.emailMessage,
+      });
+    }),
+  );
+
+  app.post(
+    "/api/auth/email-verification/confirm",
+    validateBody(emailVerificationConfirmSchema),
+    asyncHandler(async (req, res) => {
+      const result = await authService.verifyEmail(req.body.token);
+      res.status(201).json({
+        ...result,
+        message: "メールアドレス認証が完了しました。登録が完了しました。",
+      });
     }),
   );
 
@@ -61,6 +84,7 @@ export function registerAuthRoutes(app: Express, authService: AuthService) {
           process.env.NODE_ENV === "production" || !result.issued
             ? undefined
             : result.expiresAt,
+        emailMessage: result.issued ? result.emailMessage : undefined,
       });
     }),
   );
@@ -69,8 +93,14 @@ export function registerAuthRoutes(app: Express, authService: AuthService) {
     "/api/auth/password-reset/confirm",
     validateBody(passwordResetConfirmSchema),
     asyncHandler(async (req, res) => {
-      await authService.resetPassword(req.body.token, req.body.password);
-      res.json({ message: "パスワードを再設定しました。" });
+      const result = await authService.resetPassword(
+        req.body.token,
+        req.body.password,
+      );
+      res.json({
+        message: "パスワードを再設定しました。",
+        emailMessage: result.emailMessage,
+      });
     }),
   );
 

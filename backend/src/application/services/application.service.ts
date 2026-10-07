@@ -4,15 +4,20 @@ import {
   labelToApplicationStatus,
   type AuthContext,
 } from "../../domain/types.js";
+import { decryptText } from "../../infrastructure/crypto.js";
 import { notifyUser } from "../../infrastructure/push.js";
 import { mapApplication } from "../mappers.js";
+import { EmailNotificationService } from "./email-notification.service.js";
 import {
   applicationInclude,
   assertFreelancerCanViewJobs,
 } from "./shared.js";
 
 export class ApplicationService {
-  constructor(private readonly db: PrismaClient) {}
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly emailNotifications = new EmailNotificationService(db),
+  ) {}
 
   async list(context: AuthContext) {
     const where =
@@ -115,7 +120,14 @@ export class ApplicationService {
       where: { id: applicationId },
       include: applicationInclude,
     });
-    return mapApplication(application);
+    const emailMessage =
+      await this.emailNotifications.notifySalesJobApplication({
+        freelancerName:
+          decryptText(application.freelancerProfile.user.name) || "求職者",
+        jobTitle:
+          application.job?.title || application.jobSnapshot?.title || "案件",
+      });
+    return { ...mapApplication(application), emailMessage };
   }
 
   async changeStatus(
@@ -165,8 +177,14 @@ export class ApplicationService {
       include: applicationInclude,
     });
     const mapped = mapApplication(application);
+    const emailMessage =
+      await this.emailNotifications.notifyApplicationStatusUpdated({
+        recipient: application.freelancerProfile.user,
+        jobTitle: mapped.job?.title || "案件",
+        statusLabel: mapped.status,
+      });
     await this.notifyStatusChanged(application, mapped.status, mapped.job?.title || "案件");
-    return mapped;
+    return { ...mapped, emailMessage };
   }
 
   private async notifyStatusChanged(

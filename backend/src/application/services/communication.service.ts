@@ -1,9 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { notifyUser } from "../../infrastructure/push.js";
 import { decryptText, encryptText } from "../../infrastructure/crypto.js";
-import { config } from "../../infrastructure/config.js";
 import {
-  buildAliveCheckEmail,
   createEmailSender,
   type EmailSender,
 } from "../../infrastructure/email.js";
@@ -13,12 +11,23 @@ import {
   type AuthContext,
 } from "../../domain/types.js";
 import { mapMessage } from "../mappers.js";
+import {
+  EMAIL_DEMO_RESPONSE_MESSAGE,
+  EmailNotificationService,
+} from "./email-notification.service.js";
+import { jobAccessProfileInclude, isJobAccessComplete } from "./shared.js";
 
 export class CommunicationService {
+  private readonly emailNotifications: EmailNotificationService;
+
   constructor(
     private readonly db: PrismaClient,
-    private readonly emailSender: EmailSender = createEmailSender(),
-  ) {}
+    emailSender: EmailSender = createEmailSender(),
+    emailNotifications?: EmailNotificationService,
+  ) {
+    this.emailNotifications =
+      emailNotifications ?? new EmailNotificationService(db, emailSender);
+  }
 
   async listMeetings(context: AuthContext, freelancerProfileId?: string) {
     const where =
@@ -85,9 +94,9 @@ export class CommunicationService {
       },
       include: { application: { select: { sourceJobId: true } } },
     });
-    if (existing) return existing;
+    if (existing) return { ...existing, emailMessage: undefined };
 
-    return this.db.meetingRequest.create({
+    const created = await this.db.meetingRequest.create({
       data: {
         freelancerProfileId: profileId,
         applicationId: input.applicationId,
@@ -97,9 +106,16 @@ export class CommunicationService {
       },
       include: { application: { select: { sourceJobId: true } } },
     });
+    const emailMessage =
+      context.role === "freelancer"
+        ? (await this.notifyProfileCompletedIfReady(profileId)) ??
+          (await this.emailNotifications.notifyMeetingCandidateCreated(created.id))
+        : await this.emailNotifications.notifyMeetingCandidateCreated(created.id);
+    return { ...created, emailMessage };
   }
 
   async updateMeeting(
+    context: AuthContext,
     id: string,
     status: keyof typeof labelToMeetingStatus | string,
   ) {
@@ -107,10 +123,30 @@ export class CommunicationService {
       status in labelToMeetingStatus
         ? labelToMeetingStatus[status as keyof typeof labelToMeetingStatus]
         : status;
-    return this.db.meetingRequest.update({
+    const current = await this.db.meetingRequest.findUnique({
+      where: { id },
+      include: { freelancerProfile: true },
+    });
+    if (!current) {
+      throw new AppError(404, "面談候補が見つかりません。", "MEETING_NOT_FOUND");
+    }
+    if (
+      context.role !== "sales" &&
+      current.freelancerProfile.userId !== context.userId
+    ) {
+      throw new AppError(403, "この面談候補は更新できません。", "FORBIDDEN");
+    }
+
+    const meeting = await this.db.meetingRequest.update({
       where: { id },
       data: { status: nextStatus as never },
     });
+    const emailMessage =
+      await this.emailNotifications.notifyMeetingStatusUpdated(
+        meeting.id,
+        context.role,
+      );
+    return { ...meeting, emailMessage };
   }
 
   async listMessages(context: AuthContext, freelancerProfileId?: string) {
@@ -146,11 +182,11 @@ export class CommunicationService {
         throw new AppError(400, "スカウトには案件の紐づけが必要です。", "SCOUT_JOB_REQUIRED");
       }
 
-      const job = await this.db.job.findFirst({
+      const scoutJob = await this.db.job.findFirst({
         where: { id: input.jobId, isActive: true },
         select: { id: true },
       });
-      if (!job) {
+      if (!scoutJob) {
         throw new AppError(404, "スカウトに紐づける案件が見つかりません。", "JOB_NOT_FOUND");
       }
     }
@@ -255,25 +291,21 @@ export class CommunicationService {
   async createAliveCheck(executedBy: string) {
     const targets = await this.db.freelancerProfile.findMany({
       where: {
-        OR: [
-          { availabilityStatus: { not: "ready" } },
-          { lastUpdatedOn: { lt: new Date(Date.now() - 14 * 86400000) } },
-        ],
+        availabilityStatus: "ready",
+        lastUpdatedOn: { lt: new Date(Date.now() - 14 * 86400000) },
       },
       select: {
         id: true,
         user: {
           select: {
             email: true,
+            id: true,
             name: true,
+            role: true,
           },
         },
       },
     });
-
-    if (targets.length > 0) {
-      this.emailSender.assertReady();
-    }
 
     const batch = await this.db.aliveCheckBatch.create({
       data: {
@@ -300,14 +332,9 @@ export class CommunicationService {
         if (!profile) return;
 
         try {
-          const email = buildAliveCheckEmail({
-            recipientName: decryptText(profile.user.name),
-            appUrl: config.appPublicUrl,
-          });
-          await this.emailSender.send({
-            to: decryptText(profile.user.email),
-            ...email,
-          });
+          const emailMessage =
+            await this.emailNotifications.sendAliveCheck(profile.user);
+          if (!emailMessage) throw new Error("Email demo send failed");
           mailSentCount += 1;
           await this.db.aliveCheckTarget.update({
             where: { id: target.id },
@@ -328,10 +355,39 @@ export class CommunicationService {
       }),
     );
 
-    return {
+    const result = {
       ...batch,
       mailSentCount,
       mailFailedCount,
+      emailMessage: targets.length ? EMAIL_DEMO_RESPONSE_MESSAGE : undefined,
     };
+    await this.emailNotifications.notifySalesAliveCheckSummary(result);
+    return result;
+  }
+
+  async sendUnreadChatEmailDigest(now = new Date()) {
+    return this.emailNotifications.sendUnreadChatDigest(now);
+  }
+
+  private async notifyProfileCompletedIfReady(profileId: string) {
+    const profile = await this.db.freelancerProfile.findUnique({
+      where: { id: profileId },
+      include: jobAccessProfileInclude,
+    });
+    if (
+      !profile ||
+      profile.jobAccessNotifiedAt ||
+      !isJobAccessComplete(profile)
+    ) {
+      return undefined;
+    }
+
+    await this.db.freelancerProfile.update({
+      where: { id: profile.id },
+      data: { jobAccessNotifiedAt: new Date() },
+    });
+    return this.emailNotifications.notifySalesProfileReady({
+      freelancerName: decryptText(profile.user.name) || "求職者",
+    });
   }
 }

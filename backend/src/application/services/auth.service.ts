@@ -8,9 +8,13 @@ import {
 import { decryptText, encryptText, piiHash } from "../../infrastructure/crypto.js";
 import { AppError } from "../../domain/types.js";
 import { findUserByEmailForAuth, toAuthUser } from "./shared.js";
+import { EmailNotificationService } from "./email-notification.service.js";
 
 export class AuthService {
-  constructor(private readonly db: PrismaClient) {}
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly emailNotifications = new EmailNotificationService(db),
+  ) {}
 
   async register(input: {
     email: string;
@@ -28,40 +32,117 @@ export class AuthService {
       );
     }
 
+    const email = input.email.trim();
     const passwordHash = await hashPassword(input.password);
-    const user = await this.db.user.create({
-      data: {
-        name: encryptText(""),
-        nameKana: null,
-        phone: null,
-        role: "freelancer",
-        email: encryptText(input.email),
-        emailHash: piiHash(input.email),
+    const verificationToken = createUrlSafeToken();
+    const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24);
+    await this.db.pendingRegistration.upsert({
+      where: { emailHash: piiHash(email) },
+      update: {
+        email: encryptText(email),
         passwordHash,
-        freelancerProfile: {
-          create: {
-            roleTitle: null,
-            publicCode: `tf-${randomUUID().slice(0, 8)}`,
-            lastUpdatedOn: new Date(),
-          },
-        },
-        privacyConsents: {
-          create: {
-            policyVersion: input.policyVersion,
-            ipAddress: input.ipAddress ? encryptText(input.ipAddress) : null,
-            userAgent: input.userAgent ? encryptText(input.userAgent) : null,
-          },
-        },
+        policyVersion: input.policyVersion,
+        ipAddress: input.ipAddress ? encryptText(input.ipAddress) : null,
+        userAgent: input.userAgent ? encryptText(input.userAgent) : null,
+        tokenHash: hashToken(verificationToken),
+        expiresAt,
+        usedAt: null,
+        updatedAt: new Date(),
       },
-      include: { freelancerProfile: true },
+      create: {
+        email: encryptText(email),
+        emailHash: piiHash(email),
+        passwordHash,
+        policyVersion: input.policyVersion,
+        ipAddress: input.ipAddress ? encryptText(input.ipAddress) : null,
+        userAgent: input.userAgent ? encryptText(input.userAgent) : null,
+        tokenHash: hashToken(verificationToken),
+        expiresAt,
+      },
+    });
+    const emailMessage =
+      await this.emailNotifications.sendEmailVerification({
+        email,
+        verificationToken,
+        expiresAt,
+      });
+    return {
+      verificationRequired: true,
+      verificationToken,
+      expiresAt,
+      emailMessage,
+    };
+  }
+
+  async verifyEmail(token: string) {
+    const tokenHash = hashToken(token);
+    const pendingRegistration = await this.db.pendingRegistration.findUnique({
+      where: { tokenHash },
+    });
+    if (
+      !pendingRegistration ||
+      pendingRegistration.usedAt ||
+      pendingRegistration.expiresAt.getTime() < Date.now()
+    ) {
+      throw new AppError(
+        400,
+        "メール認証リンクが無効または期限切れです。",
+        "INVALID_EMAIL_VERIFICATION_TOKEN",
+      );
+    }
+
+    const email = decryptText(pendingRegistration.email);
+    const existingUser = await findUserByEmailForAuth(this.db, email);
+    if (existingUser) {
+      throw new AppError(
+        409,
+        "このメールアドレスはすでに登録されています。",
+        "EMAIL_ALREADY_EXISTS",
+      );
+    }
+
+    const user = await this.db.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          name: encryptText(""),
+          nameKana: null,
+          phone: null,
+          role: "freelancer",
+          email: encryptText(email),
+          emailHash: pendingRegistration.emailHash,
+          passwordHash: pendingRegistration.passwordHash,
+          freelancerProfile: {
+            create: {
+              roleTitle: null,
+              publicCode: `tf-${randomUUID().slice(0, 8)}`,
+              lastUpdatedOn: new Date(),
+            },
+          },
+          privacyConsents: {
+            create: {
+              policyVersion: pendingRegistration.policyVersion,
+              ipAddress: pendingRegistration.ipAddress,
+              userAgent: pendingRegistration.userAgent,
+            },
+          },
+        },
+        include: { freelancerProfile: true },
+      });
+      await tx.pendingRegistration.update({
+        where: { id: pendingRegistration.id },
+        data: { usedAt: new Date() },
+      });
+      return created;
     });
 
-    const token = signToken({
+    const authToken = signToken({
       userId: user.id,
       role: user.role,
-      email: input.email,
+      email,
     });
-    return { token, user: toAuthUser(user) };
+    const emailMessage =
+      await this.emailNotifications.notifyRegistrationCompleted(user);
+    return { token: authToken, user: toAuthUser(user), emailMessage };
   }
 
   async login(email: string, password: string) {
@@ -86,12 +167,8 @@ export class AuthService {
       return { issued: false };
     }
 
-    const token = randomBytes(32)
-      .toString("base64")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/g, "");
-    const tokenHash = hashResetToken(token);
+    const token = createUrlSafeToken();
+    const tokenHash = hashToken(token);
     const expiresAt = new Date(Date.now() + 1000 * 60 * 30);
 
     await this.db.passwordResetToken.updateMany({
@@ -105,12 +182,17 @@ export class AuthService {
         expiresAt,
       },
     });
+    const emailMessage = await this.emailNotifications.sendPasswordReset(
+      user,
+      token,
+      expiresAt,
+    );
 
-    return { issued: true, token, expiresAt };
+    return { issued: true, token, expiresAt, emailMessage };
   }
 
   async resetPassword(token: string, password: string) {
-    const tokenHash = hashResetToken(token);
+    const tokenHash = hashToken(token);
     const resetToken = await this.db.passwordResetToken.findUnique({
       where: { tokenHash },
       include: { user: true },
@@ -139,6 +221,9 @@ export class AuthService {
         data: { usedAt: new Date() },
       }),
     ]);
+    const emailMessage =
+      await this.emailNotifications.sendPasswordResetCompleted(resetToken.user);
+    return { emailMessage };
   }
 
   async getCurrentUser(userId: string) {
@@ -156,6 +241,14 @@ export class AuthService {
   }
 }
 
-function hashResetToken(token: string) {
+function createUrlSafeToken() {
+  return randomBytes(32)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }

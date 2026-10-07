@@ -268,6 +268,7 @@ export function blankProfile(id = "fr-current"): Profile {
     workRate: "",
     remote: "",
     availability: "",
+    jobMatchEmailOptIn: true,
     resumeId: "",
     resumeName: "",
     resumeType: "",

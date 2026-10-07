@@ -163,6 +163,7 @@ export function mapFreelancer(profile: FreelancerWithRelations) {
       profile.availabilityStatus,
       profile.availabilityNote,
     ),
+    jobMatchEmailOptIn: profile.jobMatchEmailOptIn,
     pledgedAt: profile.pledgedAt?.toISOString() || "",
     initialMeetingCompleted: profile.initialMeetingCompleted,
     initialMeetingCompletedAt: profile.initialMeetingCompletedAt?.toISOString() || "",
