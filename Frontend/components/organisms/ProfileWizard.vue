@@ -100,7 +100,7 @@
             >初期状態に戻す</BaseButton
           >
           <BaseButton type="button" icon="calendar" @click="registerProfile"
-            >登録する</BaseButton
+            >{{ profileSubmitLabel }}</BaseButton
           >
         </div>
       </div>
@@ -774,6 +774,7 @@ const draftCanApply = computed(() =>
 const canOpenJobsFromCurrentInput = computed(
   () => canViewJobs.value && draftCanApply.value,
 );
+const profileSubmitLabel = computed(() => (canViewJobs.value ? "保存" : "登録する"));
 const progressPercent = computed(() =>
   totalRequirementCount.value
     ? Math.round(
@@ -798,7 +799,7 @@ const progressDescription = computed(() => {
   if (canOpenJobsFromCurrentInput.value)
     return "案件検索画面から、気になる案件へ応募できます。";
   if (draftCanApply.value)
-    return "右上の「登録する」を押すと、案件検索・応募に進めます。";
+    return `右上の「${profileSubmitLabel.value}」を押すと、案件検索・応募に進めます。`;
   return `${completedRequirementCount.value}/${totalRequirementCount.value}項目が入力済みです。`;
 });
 const activeStepGuide = computed(() => stepGuide(state.value.wizardStep));
