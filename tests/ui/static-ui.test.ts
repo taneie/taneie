@@ -134,7 +134,11 @@ describe("UI可読性・レスポンシブスタイル", () => {
 
     assert.doesNotMatch(source, /保存して次へ|登録完了/);
     assert.doesNotMatch(source, /@submit\.prevent="save/);
-    assert.match(source, />登録する<\/BaseButton\s*>/);
+    assert.match(source, />{{ profileSubmitLabel }}<\/BaseButton\s*>/);
+    assert.match(
+      source,
+      /const profileSubmitLabel = computed\(\(\) => \(canViewJobs\.value \? "保存" : "登録する"\)\)/,
+    );
     assert.ok(registerButton > resetButton);
     assert.match(source, /\$style\.headerActions/);
     assert.doesNotMatch(source, /\$style\.stepActions/);
