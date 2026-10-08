@@ -823,45 +823,6 @@ const canViewJobs = computed(
     profileRequirementItems.value.every((item) => item.done),
 );
 
-function profileMeetsJobAccessRequirements(profile: Profile) {
-  return Boolean(
-    profile.name &&
-      isValidProfileNameKana(profile.nameKana) &&
-      isValidProfileEmail(profile.email) &&
-      isValidProfilePhoneNumber(profile.phone) &&
-      profile.role &&
-      [
-        profile.languages,
-        profile.db,
-        profile.frameworks,
-        profile.operatingSystems,
-        profile.industries,
-        profile.otherSkills,
-      ].some((value) => splitCsv(value).length) &&
-      profile.years &&
-      profile.desiredRate &&
-      profile.startDate &&
-      profile.workRate &&
-      profile.remote &&
-      profile.availability &&
-      profile.resumeName &&
-      (profile.initialMeetingCompleted || profile.meetingCandidates.length) &&
-      (profile.pledgeAccepted || profile.pledgedAt),
-  );
-}
-
-function shouldConfirmJobAccessEmail(
-  nextProfile: Profile,
-  hadJobAccess = canViewJobs.value,
-) {
-  return (
-    currentRole.value === "freelancer" &&
-    !isLocalDemoFreelancerSession() &&
-    !hadJobAccess &&
-    profileMeetsJobAccessRequirements(nextProfile)
-  );
-}
-
 const appliedJobCards = computed(() =>
   state.value.applications
     .filter((application) => application.freelancerId === currentFreelancerId.value)
@@ -1177,7 +1138,6 @@ async function login(email: string, password: string) {
 }
 
 async function requestPasswordReset(email: string) {
-  if (!(await confirmEmailSend("パスワード再設定メールを送信します。"))) return null;
   try {
     const result = await apiRequest<{
       message: string;
@@ -1188,7 +1148,7 @@ async function requestPasswordReset(email: string) {
       method: "POST",
       body: JSON.stringify({ email }),
     });
-    showToast(withEmailResponseMessage(result.message, result));
+    showToast(result.message);
     return result;
   } catch (error) {
     showToast(
@@ -1201,7 +1161,6 @@ async function requestPasswordReset(email: string) {
 }
 
 async function confirmPasswordReset(token: string, password: string) {
-  if (!(await confirmEmailSend("パスワード再設定完了メールを送信します。"))) return false;
   try {
     const result = await apiRequest<{ message: string; emailMessage?: string }>(
       "/auth/password-reset/confirm",
@@ -1210,7 +1169,7 @@ async function confirmPasswordReset(token: string, password: string) {
         body: JSON.stringify({ token, password }),
       },
     );
-    showToast(withEmailResponseMessage(result.message, result));
+    showToast(result.message);
     return true;
   } catch (error) {
     showToast(
@@ -1340,7 +1299,6 @@ async function register(values: RegisterInput) {
     showToast("確認用パスワードが一致しません。");
     return;
   }
-  if (!(await confirmEmailSend("メールアドレス認証メールを送信します。"))) return null;
   try {
     const result = await apiRequest<{
       message: string;
@@ -1357,7 +1315,7 @@ async function register(values: RegisterInput) {
       }),
     });
     clearUnsavedChanges();
-    showToast(withEmailResponseMessage(result.message, result));
+    showToast(result.message);
     return result;
   } catch (error) {
     showToast(
@@ -1368,9 +1326,6 @@ async function register(values: RegisterInput) {
 }
 
 async function confirmEmailVerification(token: string) {
-  if (!(await confirmEmailSend("会員登録完了メールを送信します。"))) {
-    return false;
-  }
   try {
     const result = await apiRequest<{
       token: string;
@@ -1389,12 +1344,7 @@ async function confirmEmailVerification(token: string) {
     await loadWorkspace();
     startChatPolling();
     void requestBrowserNotificationPermission();
-    showToast(
-      withEmailResponseMessage(
-        `${result.message} 続けてプロフィールを入力してください。`,
-        result,
-      ),
-    );
+    showToast(`${result.message} 続けてプロフィールを入力してください。`);
     return true;
   } catch (error) {
     showToast(
@@ -1498,26 +1448,6 @@ async function saveProfileMeeting(
     pledgeAccepted: true,
     pledgedAt: state.value.profile.pledgedAt || new Date().toISOString(),
   };
-  const willNotifyProfileCompletion = shouldConfirmJobAccessEmail(nextProfile);
-  if (
-    willNotifyProfileCompletion &&
-    !(await confirmEmailSend("プロフィール・レジュメ登録完了通知メールを営業担当へ送信します。"))
-  ) {
-    return;
-  }
-  const willNotifyMeetingCandidate =
-    !isLocalDemoFreelancerSession() &&
-    filterNewMeetingCandidates(
-      candidates,
-      meetingCandidatesForProfile(state.value.profile.id),
-    ).length > 0;
-  if (
-    !willNotifyProfileCompletion &&
-    willNotifyMeetingCandidate &&
-    !(await confirmEmailSend("面談候補日通知メールを送信します。"))
-  ) {
-    return;
-  }
   state.value.profile.meetingCandidates = candidates;
   state.value.profile.pledgeAccepted = true;
   if (!state.value.profile.pledgedAt)
@@ -1546,17 +1476,13 @@ async function saveProfileMeeting(
         }),
       ),
     );
-    const emailMessage = meetingResults.find((result) => result.emailMessage)
-      ?.emailMessage;
     await loadWorkspace();
     clearUnsavedChanges();
     state.value.profile.pledgeAccepted = true;
     if (!state.value.profile.pledgedAt)
       state.value.profile.pledgedAt = new Date().toISOString();
     await setView("jobs");
-    showToast(
-      withEmailResponseMessage("登録が完了しました。", { emailMessage }),
-    );
+    showToast("登録が完了しました。");
   } catch (error) {
     showToast(
       error instanceof Error ? error.message : "面談候補の保存に失敗しました。",
@@ -1570,7 +1496,6 @@ async function saveProfileRegistration(values: ProfileRegistrationInput) {
       ? values.meetingCandidates
       : values.meetingCandidates.split("\n"),
   );
-  const hadJobAccess = canViewJobs.value;
   applyProfileRegistrationDraft(values, candidates);
   if (!validateProfileRegistration(values, candidates)) return false;
 
@@ -1589,28 +1514,6 @@ async function saveProfileRegistration(values: ProfileRegistrationInput) {
     pledgedAt: state.value.profile.pledgedAt || new Date().toISOString(),
     lastUpdated: today(),
   };
-  const willNotifyProfileCompletion =
-    shouldConfirmJobAccessEmail(nextProfile, hadJobAccess);
-  if (
-    willNotifyProfileCompletion &&
-    !(await confirmEmailSend("プロフィール・レジュメ登録完了通知メールを営業担当へ送信します。"))
-  ) {
-    return false;
-  }
-  const willNotifyMeetingCandidate =
-    !isLocalDemoFreelancerSession() &&
-    filterNewMeetingCandidates(
-      candidates,
-      meetingCandidatesForProfile(state.value.profile.id),
-    ).length > 0;
-  if (
-    !willNotifyProfileCompletion &&
-    willNotifyMeetingCandidate &&
-    !(await confirmEmailSend("面談候補日通知メールを送信します。"))
-  ) {
-    return false;
-  }
-
   Object.assign(state.value.profile, nextProfile);
 
   const replacedResumeId =
@@ -1667,8 +1570,6 @@ async function saveProfileRegistration(values: ProfileRegistrationInput) {
         }),
       ),
     );
-    const emailMessage = meetingResults.find((result) => result.emailMessage)
-      ?.emailMessage;
     await loadWorkspace();
     clearUnsavedChanges();
     state.value.profile.meetingCandidates = candidates;
@@ -1676,9 +1577,7 @@ async function saveProfileRegistration(values: ProfileRegistrationInput) {
     if (!state.value.profile.pledgedAt)
       state.value.profile.pledgedAt = new Date().toISOString();
     await setView("jobs");
-    showToast(
-      withEmailResponseMessage("登録が完了しました。", { emailMessage }),
-    );
+    showToast("登録が完了しました。");
     return true;
   } catch (error) {
     showToast(
@@ -1995,7 +1894,6 @@ async function applyJob(jobId: string) {
     return;
   }
   if (hasApplied(jobId)) return;
-  if (!(await confirmEmailSend("応募通知メールを営業担当へ送信します。"))) return;
 
   try {
     const application = await apiRequest<Application & { emailMessage?: string }>(
@@ -2007,7 +1905,7 @@ async function applyJob(jobId: string) {
     );
     state.value.applications.unshift(application);
     persist();
-    showToast(withEmailResponseMessage("応募しました。", application));
+    showToast("応募しました。");
   } catch (error) {
     showToast(error instanceof Error ? error.message : "応募に失敗しました。");
   }
@@ -2276,7 +2174,7 @@ async function changeApplicationStatus(applicationId: string, status: string) {
     );
     Object.assign(item, updated);
     persist();
-    showToast(withEmailResponseMessage("ステータスを更新しました。", updated));
+    showOperationComplete("ステータスを更新しました。", updated, true);
   } catch (error) {
     showToast(error instanceof Error ? error.message : "更新に失敗しました。");
   }
@@ -2347,7 +2245,12 @@ async function addMeeting(candidateValue: string) {
       return;
     }
   }
-  if (!(await confirmEmailSend("面談候補日通知メールを送信します。"))) return;
+  const shouldConfirmEmail = currentRole.value === "sales";
+  if (
+    shouldConfirmEmail &&
+    !(await confirmEmailSend("面談候補日通知メールを求職者へ送信します。"))
+  )
+    return;
 
   try {
     const meeting = await apiRequest<{
@@ -2387,7 +2290,9 @@ async function addMeeting(candidateValue: string) {
     ) {
       state.value.profile.meetingCandidates.push(candidateLabel);
     }
-    saveAndNotify(withEmailResponseMessage("面談候補を追加しました。", meeting));
+    clearUnsavedChanges();
+    persist();
+    showOperationComplete("面談候補を追加しました。", meeting, shouldConfirmEmail);
   } catch (error) {
     showToast(
       error instanceof Error ? error.message : "面談候補の追加に失敗しました。",
@@ -2403,7 +2308,11 @@ async function updateMeetingStatus(
     (meeting) => meeting.id === meetingId,
   );
   if (!item) return false;
-  if (!(await confirmEmailSend("面談ステータス更新メールを送信します。"))) {
+  const shouldConfirmEmail = currentRole.value === "sales";
+  if (
+    shouldConfirmEmail &&
+    !(await confirmEmailSend("面談ステータス更新メールを求職者へ送信します。"))
+  ) {
     return false;
   }
   try {
@@ -2416,7 +2325,7 @@ async function updateMeetingStatus(
     );
     item.status = status;
     persist();
-    showToast(withEmailResponseMessage("ステータスを更新しました。", result));
+    showOperationComplete("ステータスを更新しました。", result, shouldConfirmEmail);
     return true;
   } catch (error) {
     showToast(error instanceof Error ? error.message : "更新に失敗しました。");
@@ -2724,19 +2633,17 @@ async function aliveCheck() {
       return;
     }
     if (failedCount > 0) {
-      showToast(
-        withEmailResponseMessage(
-          `${sentCount}名に送信しました。${failedCount}名は送信に失敗しました。`,
-          batch,
-        ),
+      showOperationComplete(
+        `${sentCount}名に送信しました。${failedCount}名は送信に失敗しました。`,
+        batch,
+        true,
       );
       return;
     }
-    showToast(
-      withEmailResponseMessage(
-        `${sentCount}名に稼働確認メールを送信しました。`,
-        batch,
-      ),
+    showOperationComplete(
+      `${sentCount}名に稼働確認メールを送信しました。`,
+      batch,
+      true,
     );
   } catch (error) {
     showToast(
@@ -3095,13 +3002,7 @@ async function saveProfileToApi(
   nextWizardStep?: number,
   emailConfirmHandled = false,
 ) {
-  if (
-    !emailConfirmHandled &&
-    shouldConfirmJobAccessEmail(state.value.profile) &&
-    !(await confirmEmailSend("プロフィール・レジュメ登録完了通知メールを営業担当へ送信します。"))
-  ) {
-    return false;
-  }
+  void emailConfirmHandled;
 
   if (isLocalDemoFreelancerSession()) {
     if (nextWizardStep) state.value.wizardStep = nextWizardStep;
@@ -3149,8 +3050,7 @@ async function saveProfileToApi(
     clearUnsavedChanges();
     persist();
     if (currentRole.value === "freelancer") await fetchJobsPage({ reset: true });
-    const toast = withEmailResponseMessage(message, profile);
-    if (toast) showToast(toast);
+    if (message) showToast(message);
     return true;
   } catch (error) {
     showToast(
@@ -3316,13 +3216,16 @@ function resolveEmailConfirm(confirmed: boolean) {
   emailConfirmResolver = undefined;
 }
 
-function withEmailResponseMessage(
+function showOperationComplete(
   message: string,
   response?: { emailMessage?: string | null } | null,
+  showEmailToast = false,
 ) {
+  showToast(message);
+  if (!showEmailToast) return;
   const emailMessage = response?.emailMessage?.trim();
-  if (!emailMessage) return message;
-  return message ? `${message} ${emailMessage}` : emailMessage;
+  if (!emailMessage) return;
+  setTimeout(() => showToast(emailMessage), 1800);
 }
 
 function shouldDelayToast() {
