@@ -110,7 +110,24 @@ erDiagram
 | `pledged_at`          | timestamptz        |  YES | 誓約同意日時           |
 | `last_updated_on`     | date               |  YES | プロフィール最終更新日 |
 
-### 5.3 jobs
+### 5.3 api_error_logs
+
+| カラム        | 型            | NULL | 概要               |
+| ------------- | ------------- | ---: | ------------------ |
+| `id`          | UUID          |   NO | 主キー             |
+| `level`       | varchar(50)   |   NO | ログレベル         |
+| `message`     | text          |   NO | エラーメッセージ   |
+| `code`        | varchar(100)  |  YES | APIエラーコード    |
+| `status_code` | int           |  YES | HTTPステータス     |
+| `method`      | varchar(20)   |  YES | HTTPメソッド       |
+| `path`        | varchar(1000) |  YES | リクエストパス     |
+| `user_id`     | UUID          |  YES | 操作ユーザーID     |
+| `request_id`  | varchar(100)  |  YES | リクエストID       |
+| `stack`       | text          |  YES | スタックトレース   |
+| `metadata`    | jsonb         |  YES | 追加情報           |
+| `created_at`  | timestamptz   |   NO | 作成日時           |
+
+### 5.4 jobs
 
 | カラム        | 型           | NULL | 概要             |
 | ------------- | ------------ | ---: | ---------------- |
@@ -142,7 +159,7 @@ erDiagram
 | `external_updated_at` | timestamptz | YES | 外部データ更新日時 |
 | `created_by`  | UUID         |  YES | 作成営業ユーザー |
 
-### 5.4 applications
+### 5.5 applications
 
 | カラム                  | 型                | NULL | 概要           |
 | ----------------------- | ----------------- | ---: | -------------- |
@@ -155,7 +172,7 @@ erDiagram
 
 制約: `job_id` と `freelancer_profile_id` の組み合わせは一意。重複応募を防止する。
 
-### 5.5 messages
+### 5.6 messages
 
 | カラム                  | 型          | NULL | 概要           |
 | ----------------------- | ----------- | ---: | -------------- |

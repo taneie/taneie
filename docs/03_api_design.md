@@ -44,6 +44,7 @@
 | POST     | `/push/subscriptions`          | 必要 | freelancer / sales | Web Push購読登録             |
 | DELETE   | `/push/subscriptions`          | 必要 | freelancer / sales | Web Push購読解除             |
 | POST     | `/alive-checks`                | 必要 | sales              | 稼働確認バッチ作成           |
+| POST     | `/logs/export-weekly`          | 必要 | sales / secret     | APIエラーログ週次出力       |
 
 ## 3. 認証API
 
@@ -393,6 +394,14 @@ salesは `freelancerProfileId` クエリで対象者を指定できる。
 メール送信には `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `EMAIL_FROM` が必要。未設定または送信失敗の場合は対象者ごとに `failed` として記録し、再送は行わずCloud Runログへ出力する。
 
 レスポンスには `targetCount` に加えて `mailSentCount` と `mailFailedCount` を含める。
+
+## 12. APIエラーログ出力
+
+`POST /api/logs/export-weekly`
+
+APIで発生したエラーは `api_error_logs` に保存する。週次出力APIは直近7日分をJSONL形式で `LOG_EXPORT_BUCKET_NAME` または `GCS_BUCKET_NAME` のGCSバケットへ書き出す。
+
+Cloud Schedulerから実行する場合は `X-Log-Export-Secret` ヘッダーに `LOG_EXPORT_SECRET` を指定する。営業ログイン済みユーザーでも手動実行できる。
 
 ## 12. 主なエラーコード
 

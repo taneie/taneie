@@ -8,6 +8,7 @@ import {
   CatalogService,
   CommunicationService,
   JobService,
+  LogExportService,
   ProfileService,
   PushSubscriptionService,
   ResumeService,
@@ -22,6 +23,7 @@ import { registerAuthRoutes } from "./routes/auth.routes.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.routes.js";
 import { registerHealthRoutes } from "./routes/health.routes.js";
 import { registerJobRoutes } from "./routes/jobs.routes.js";
+import { registerLogRoutes } from "./routes/logs.routes.js";
 import { registerMeetingRoutes } from "./routes/meetings.routes.js";
 import { registerMessageRoutes } from "./routes/messages.routes.js";
 import { registerProfileRoutes } from "./routes/profiles.routes.js";
@@ -34,6 +36,7 @@ const jobService = new JobService(prisma);
 const profileService = new ProfileService(prisma);
 const applicationService = new ApplicationService(prisma);
 const communicationService = new CommunicationService(prisma);
+const logExportService = new LogExportService(prisma);
 const resumeService = new ResumeService(prisma);
 const pushSubscriptionService = new PushSubscriptionService(prisma);
 
@@ -72,6 +75,11 @@ export function createApp() {
   registerMessageRoutes(app, communicationService);
   // 問い合わせ機能は一時封鎖中。復活時は ContactService と registerContactRoutes を戻す。
   registerAliveCheckRoutes(app, communicationService);
+  registerLogRoutes(app, logExportService);
+
+  app.use("/api", (_req, _res, next) => {
+    next(new AppError(404, "APIが見つかりません。", "API_NOT_FOUND"));
+  });
 
   const staticDir =
     process.env.STATIC_DIR ||

@@ -487,6 +487,25 @@ model EmailDeliveryFailure {
   @@map("email_delivery_failures")
 }
 
+model ApiErrorLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  level       String   @default("error") @db.VarChar(50)
+  message     String
+  code        String?  @db.VarChar(100)
+  statusCode  Int?     @map("status_code")
+  method      String?  @db.VarChar(20)
+  path        String?  @db.VarChar(1000)
+  userId      String?  @map("user_id") @db.Uuid
+  requestId   String?  @map("request_id") @db.VarChar(100)
+  stack       String?
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([level, createdAt])
+  @@map("api_error_logs")
+}
+
 model PrivacyPolicyConsent {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String   @map("user_id") @db.Uuid

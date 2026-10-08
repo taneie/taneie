@@ -59,6 +59,8 @@ export const config = {
   externalProjectsImportSecret: readEnv("EXTERNAL_PROJECTS_IMPORT_SECRET", ""),
   jobCleanupSecret: readEnv("JOB_CLEANUP_SECRET", ""),
   unreadChatEmailSecret: readEnv("UNREAD_CHAT_EMAIL_SECRET", ""),
+  logExportSecret: readEnv("LOG_EXPORT_SECRET", ""),
+  logExportBucketName: readEnv("LOG_EXPORT_BUCKET_NAME", ""),
   resumeUploadMaxBytes: Number(
     readEnv("RESUME_UPLOAD_MAX_BYTES", String(10 * 1024 * 1024)),
   ),

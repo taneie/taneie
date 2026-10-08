@@ -46,6 +46,7 @@ env:
   SECRET_EXTERNAL_PROJECTS_IMPORT_SECRET: ${{ vars.SECRET_EXTERNAL_PROJECTS_IMPORT_SECRET || 'frichy-prod-external-projects-import-secret' }}
   SECRET_JOB_CLEANUP_SECRET: ${{ vars.SECRET_JOB_CLEANUP_SECRET || 'frichy-prod-job-cleanup-secret' }}
   SECRET_UNREAD_CHAT_EMAIL_SECRET: ${{ vars.SECRET_UNREAD_CHAT_EMAIL_SECRET || 'frichy-prod-unread-chat-email-secret' }}
+  SECRET_LOG_EXPORT_SECRET: ${{ vars.SECRET_LOG_EXPORT_SECRET || 'frichy-prod-log-export-secret' }}
   JOB_CLEANUP_SCHEDULER_JOB: ${{ vars.JOB_CLEANUP_SCHEDULER_JOB || 'frichy-job-cleanup-expired' }}
   JOB_CLEANUP_SCHEDULE: ${{ vars.JOB_CLEANUP_SCHEDULE || '0 21 * * *' }}
   JOB_CLEANUP_TIME_ZONE: ${{ vars.JOB_CLEANUP_TIME_ZONE || 'Asia/Tokyo' }}
@@ -54,6 +55,11 @@ env:
   UNREAD_CHAT_EMAIL_SCHEDULE: ${{ vars.UNREAD_CHAT_EMAIL_SCHEDULE || '0 13 * * *' }}
   UNREAD_CHAT_EMAIL_TIME_ZONE: ${{ vars.UNREAD_CHAT_EMAIL_TIME_ZONE || 'Asia/Tokyo' }}
   UNREAD_CHAT_EMAIL_API_URL: ${{ vars.UNREAD_CHAT_EMAIL_API_URL || 'https://frichy-322534405950.asia-northeast1.run.app/api/messages/unread-email-digest' }}
+  LOG_EXPORT_BUCKET_NAME: ${{ vars.LOG_EXPORT_BUCKET_NAME || vars.GCS_BUCKET_NAME || '' }}
+  LOG_EXPORT_SCHEDULER_JOB: ${{ vars.LOG_EXPORT_SCHEDULER_JOB || 'frichy-api-error-log-export-weekly' }}
+  LOG_EXPORT_SCHEDULE: ${{ vars.LOG_EXPORT_SCHEDULE || '0 3 * * 1' }}
+  LOG_EXPORT_TIME_ZONE: ${{ vars.LOG_EXPORT_TIME_ZONE || 'Asia/Tokyo' }}
+  LOG_EXPORT_API_URL: ${{ vars.LOG_EXPORT_API_URL || 'https://frichy-322534405950.asia-northeast1.run.app/api/logs/export-weekly' }}
 
 jobs:
   deploy:
@@ -172,6 +178,9 @@ jobs:
           if [ -n "${EMAIL_REPLY_TO}" ]; then
             ENV_VARS+=("EMAIL_REPLY_TO=${EMAIL_REPLY_TO}")
           fi
+          if [ -n "${LOG_EXPORT_BUCKET_NAME}" ]; then
+            ENV_VARS+=("LOG_EXPORT_BUCKET_NAME=${LOG_EXPORT_BUCKET_NAME}")
+          fi
 
           SECRETS=(
             "DATABASE_URL=${SECRET_DATABASE_URL}:latest"
@@ -182,6 +191,7 @@ jobs:
             "EXTERNAL_PROJECTS_IMPORT_SECRET=${SECRET_EXTERNAL_PROJECTS_IMPORT_SECRET}:latest"
             "JOB_CLEANUP_SECRET=${SECRET_JOB_CLEANUP_SECRET}:latest"
             "UNREAD_CHAT_EMAIL_SECRET=${SECRET_UNREAD_CHAT_EMAIL_SECRET}:latest"
+            "LOG_EXPORT_SECRET=${SECRET_LOG_EXPORT_SECRET}:latest"
           )
           if [ -n "${SECRET_SMTP_PASSWORD}" ]; then
             SECRETS+=("SMTP_PASSWORD=${SECRET_SMTP_PASSWORD}:latest")
@@ -257,5 +267,35 @@ jobs:
             gcloud scheduler jobs create http "${UNREAD_CHAT_EMAIL_SCHEDULER_JOB}" \
               "${SCHEDULER_ARGS[@]}" \
               --headers "X-Unread-Chat-Email-Secret=${UNREAD_CHAT_EMAIL_SECRET_VALUE}" \
+              --format "value(name)"
+          fi
+
+      - name: Configure weekly API error log export scheduler
+        run: |
+          LOG_EXPORT_SECRET_VALUE="$(gcloud secrets versions access latest \
+            --project "${GCP_PROJECT_ID}" \
+            --secret "${SECRET_LOG_EXPORT_SECRET}")"
+          echo "::add-mask::${LOG_EXPORT_SECRET_VALUE}"
+
+          SCHEDULER_ARGS=(
+            --project "${GCP_PROJECT_ID}"
+            --location "${GCP_REGION}"
+            --schedule "${LOG_EXPORT_SCHEDULE}"
+            --time-zone "${LOG_EXPORT_TIME_ZONE}"
+            --uri "${LOG_EXPORT_API_URL}"
+            --http-method POST
+          )
+
+          if gcloud scheduler jobs describe "${LOG_EXPORT_SCHEDULER_JOB}" \
+            --project "${GCP_PROJECT_ID}" \
+            --location "${GCP_REGION}" >/dev/null 2>&1; then
+            gcloud scheduler jobs update http "${LOG_EXPORT_SCHEDULER_JOB}" \
+              "${SCHEDULER_ARGS[@]}" \
+              --update-headers "X-Log-Export-Secret=${LOG_EXPORT_SECRET_VALUE}" \
+              --format "value(name)"
+          else
+            gcloud scheduler jobs create http "${LOG_EXPORT_SCHEDULER_JOB}" \
+              "${SCHEDULER_ARGS[@]}" \
+              --headers "X-Log-Export-Secret=${LOG_EXPORT_SECRET_VALUE}" \
               --format "value(name)"
           fi
