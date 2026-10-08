@@ -144,7 +144,7 @@
                 meeting.status
               }}</TagBadge>
             </div>
-            <div v-if="currentRole === 'sales'" :class="$style.actions">
+            <div :class="$style.actions">
               <BaseButton
                 v-if="meeting.status !== '確定'"
                 variant="secondary"
