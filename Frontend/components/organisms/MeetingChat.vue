@@ -752,6 +752,7 @@ textarea.control {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: fit-content;
   max-width: min(78%, 620px);
   min-width: 0;
 }
@@ -792,7 +793,8 @@ textarea.control {
 
 .messageBubble {
   box-sizing: border-box;
-  width: 100%;
+  width: fit-content;
+  max-width: 100%;
   padding: 10px 14px;
   border-radius: 18px;
   border: 1px solid var(--line);
